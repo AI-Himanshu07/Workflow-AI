@@ -1,0 +1,378 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Center | Workflow AI</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #f7f7fc;
+            color: #292943;
+        }
+
+        .navbar {
+            background: #ffffff;
+            border-bottom: 1px solid #eceaf5;
+            padding: 15px 0;
+        }
+
+        .brand {
+            color: #6652c8;
+            font-weight: 800;
+            font-size: 21px;
+            text-decoration: none;
+        }
+
+        .page-title {
+            font-weight: 800;
+            color: #292943;
+        }
+
+        .subtitle {
+            color: #77758c;
+        }
+
+        .panel {
+            background: #ffffff;
+            border: 1px solid #eeecf6;
+            border-radius: 16px;
+            padding: 25px;
+            box-shadow: 0 5px 22px rgba(42, 35, 90, 0.04);
+        }
+
+        .section-title {
+            font-weight: 700;
+            font-size: 17px;
+            margin-bottom: 18px;
+        }
+
+        .form-label {
+            font-weight: 600;
+            color: #45435d;
+        }
+
+        .form-control, .form-select {
+            border: 1px solid #e3e0ef;
+            border-radius: 10px;
+            padding: 11px 13px;
+        }
+
+        .form-control:focus, .form-select:focus {
+            border-color: #8b78e6;
+            box-shadow: 0 0 0 3px rgba(123, 101, 220, 0.12);
+        }
+
+        .btn-purple {
+            background: #705bd2;
+            border: none;
+            color: #ffffff;
+            border-radius: 10px;
+            padding: 11px 19px;
+            font-weight: 600;
+        }
+
+        .btn-purple:hover {
+            background: #5d49bd;
+            color: #ffffff;
+        }
+
+        .btn-light-purple {
+            background: #f0edff;
+            color: #6652c8;
+            border: 1px solid #e4defe;
+            border-radius: 10px;
+            padding: 10px 17px;
+            font-weight: 600;
+        }
+
+        .applicant-row {
+            border: 1px solid #efedf6;
+            border-radius: 11px;
+            padding: 14px;
+            margin-bottom: 10px;
+        }
+
+        .applicant-row:hover {
+            background: #faf9ff;
+        }
+
+        .muted {
+            color: #858399;
+            font-size: 13px;
+        }
+
+        .required-note {
+            color: #858399;
+            font-size: 12px;
+        }
+
+        .back-link {
+            color: #6652c8;
+            text-decoration: none;
+            font-weight: 600;
+        }
+    </style>
+</head>
+
+<body>
+
+<nav class="navbar">
+    <div class="container d-flex justify-content-between align-items-center">
+        <a href="{% url 'company_dashboard' %}" class="brand">Workflow AI</a>
+        <a href="{% url 'company_dashboard' %}" class="back-link">
+            ← Company Dashboard
+        </a>
+    </div>
+</nav>
+
+<main class="container py-5">
+
+    <div class="mb-4">
+        <h2 class="page-title">Email Center</h2>
+        <p class="subtitle mb-0">
+            Send interview invitations, selection updates and professional emails to your applicants.
+        </p>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <section class="panel mb-4">
+        <h5 class="section-title">1. Select a Job</h5>
+
+        <form method="GET" action="{% url 'company_email_center' %}">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-9">
+                    <label class="form-label">Your Job Posting</label>
+                    <select name="job" class="form-select" required>
+                        <option value="">Choose a job</option>
+
+                        {% for job in jobs %}
+                            <option value="{{ job.id }}"
+                                {% if selected_job and selected_job.id == job.id %}selected{% endif %}>
+                                {{ job.title }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-light-purple w-100">
+                        Load Applicants
+                    </button>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    {% if selected_job %}
+
+        <form method="POST" action="{% url 'company_email_center' %}">
+            {% csrf_token %}
+            <input type="hidden" name="job_id" value="{{ selected_job.id }}">
+
+            <section class="panel mb-4">
+                <h5 class="section-title">2. Select Applicants</h5>
+
+                <p class="muted mb-3">
+                    Applicants for <strong>{{ selected_job.title }}</strong>.
+                    Select the students who should receive this email.
+                </p>
+
+                {% if applications %}
+                    <div class="d-flex gap-2 mb-3">
+                        <button type="button" class="btn btn-sm btn-light-purple" id="selectAll">
+                            Select All
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="clearAll">
+                            Clear Selection
+                        </button>
+                    </div>
+
+                    {% for application in applications %}
+                        <label class="applicant-row d-flex align-items-center gap-3">
+                            <input
+                                class="form-check-input applicant-checkbox"
+                                type="checkbox"
+                                name="application_ids"
+                                value="{{ application.id }}"
+                                {% if application.is_preselected %}checked{% endif %}
+                            >
+
+                            <span class="flex-grow-1">
+                                <strong>
+                                    {{ application.student.full_name|default:application.student.user.username }}
+                                </strong>
+                                <span class="d-block muted">
+                                    {{ application.student.user.email|default:"No registered email address" }}
+                                </span>
+                            </span>
+
+                            <span class="badge text-bg-light">
+                                {{ application.get_status_display }}
+                            </span>
+                        </label>
+                    {% endfor %}
+
+                    <p class="required-note mt-2 mb-0">
+                        Only applicants to your selected job can be emailed.
+                    </p>
+                {% else %}
+                    <div class="alert alert-info mb-0">
+                        No applicants have applied for this job yet.
+                    </div>
+                {% endif %}
+            </section>
+
+            {% if applications %}
+                <section class="panel mb-4">
+                    <h5 class="section-title">3. Compose Email</h5>
+
+                    <div class="mb-3">
+                        <label class="form-label">Email Category</label>
+                        <select name="email_type" id="emailType" class="form-select" required>
+                            <option value="interview">Interview Invitation</option>
+                            <option value="selection">Selection Update</option>
+                            <option value="rejection">Rejection Update</option>
+                            <option value="custom" selected>Custom Email</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Subject</label>
+                        <input
+                            type="text"
+                            name="subject"
+                            class="form-control"
+                            maxlength="250"
+                            placeholder="Enter email subject"
+                            required
+                        >
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Email Message</label>
+                        <textarea
+                            name="email_body"
+                            class="form-control"
+                            rows="6"
+                            placeholder="Write your message to the selected applicants..."
+                            required
+                        ></textarea>
+                    </div>
+
+                    <div id="interviewFields" class="border rounded-3 p-3 mb-3" style="display:none;">
+                        <h6 class="fw-bold mb-3">Interview Details</h6>
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Interview Date</label>
+                                <input type="date" name="interview_date" class="form-control">
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label">Interview Time</label>
+                                <input type="time" name="interview_time" class="form-control">
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label">Interview Mode</label>
+                                <select name="interview_mode" class="form-select">
+                                    <option value="">Choose mode</option>
+                                    <option value="online">Online</option>
+                                    <option value="offline">Offline</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label">Meeting Link / Location</label>
+                                <input
+                                    type="text"
+                                    name="meeting_details"
+                                    class="form-control"
+                                    placeholder="Meeting URL or office address"
+                                >
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="required-note">
+                        Emails are sent separately to each selected applicant's registered account email.
+                    </p>
+
+                    <button
+                        type="submit"
+                        class="btn btn-purple"
+                        onclick="return confirm('Send this email to the selected applicants?');"
+                    >
+                        Send Email
+                    </button>
+                </section>
+            {% endif %}
+        </form>
+
+    {% else %}
+
+        <section class="panel text-center py-5">
+            <h5 class="fw-bold">Choose a job to get started</h5>
+            <p class="subtitle mb-0">
+                Select one of your job postings above to view its applicants and compose an email.
+            </p>
+        </section>
+
+    {% endif %}
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    const emailType = document.getElementById("emailType");
+    const interviewFields = document.getElementById("interviewFields");
+
+    function updateInterviewFields() {
+        if (!emailType || !interviewFields) return;
+
+        interviewFields.style.display =
+            emailType.value === "interview" ? "block" : "none";
+    }
+
+    if (emailType) {
+        emailType.addEventListener("change", updateInterviewFields);
+        updateInterviewFields();
+    }
+
+    const selectAll = document.getElementById("selectAll");
+    const clearAll = document.getElementById("clearAll");
+
+    if (selectAll) {
+        selectAll.addEventListener("click", function () {
+            document.querySelectorAll(".applicant-checkbox").forEach(function (box) {
+                box.checked = true;
+            });
+        });
+    }
+
+    if (clearAll) {
+        clearAll.addEventListener("click", function () {
+            document.querySelectorAll(".applicant-checkbox").forEach(function (box) {
+                box.checked = false;
+            });
+        });
+    }
+</script>
+
+</body>
+</html>

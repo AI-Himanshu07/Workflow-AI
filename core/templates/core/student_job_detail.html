@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -547,22 +548,96 @@
                             </p>
 
 
+                            <!-- APPLICATION FORM WITH RESUME -->
+
                             <form
                                 method="POST"
                                 action="{% url 'apply_job' job.id %}"
+                                enctype="multipart/form-data"
+                                class="text-start mt-4"
                             >
 
                                 {% csrf_token %}
 
 
-                                <button
-                                    type="submit"
-                                    class="btn btn-success btn-lg px-5"
-                                >
+                                <div class="card border-0 shadow-sm">
 
-                                    Apply Now
+                                    <div class="card-body p-4">
 
-                                </button>
+                                        <h5 class="fw-bold mb-3">
+
+                                            📄 Upload Your Resume
+
+                                        </h5>
+
+
+                                        <p class="text-muted small">
+
+                                            Upload your latest resume before
+                                            submitting your application.
+
+                                        </p>
+
+
+                                        <label
+                                            for="resume"
+                                            class="form-label fw-semibold"
+                                        >
+
+                                            Select Resume
+                                            <span class="text-danger">*</span>
+
+                                        </label>
+
+
+                                        <input
+                                            type="file"
+                                            name="resume"
+                                            id="resume"
+                                            class="form-control"
+                                            accept=".pdf,.doc,.docx"
+                                            required
+                                        >
+
+
+                                        <div class="form-text">
+
+                                            Accepted formats: PDF, DOC, DOCX.
+                                            Maximum file size: 5 MB.
+
+                                        </div>
+
+
+                                        <div
+                                            id="resumeError"
+                                            class="text-danger small mt-2"
+                                        ></div>
+
+
+                                        <div
+                                            id="resumeSelected"
+                                            class="text-success small mt-2"
+                                        ></div>
+
+
+                                    </div>
+
+                                </div>
+
+
+                                <div class="text-center mt-4">
+
+                                    <button
+                                        type="submit"
+                                        class="btn btn-success btn-lg px-5"
+                                    >
+
+                                        Apply Now
+
+                                    </button>
+
+                                </div>
+
 
                             </form>
 
@@ -584,6 +659,71 @@
     </div>
 
 </div>
+
+
+<!-- =========================
+     RESUME VALIDATION
+========================= -->
+
+<script>
+
+    const resumeInput = document.getElementById('resume');
+
+    if (resumeInput) {
+
+        const resumeError = document.getElementById('resumeError');
+
+        const resumeSelected = document.getElementById('resumeSelected');
+
+        resumeInput.addEventListener('change', function () {
+
+            resumeError.textContent = '';
+
+            resumeSelected.textContent = '';
+
+            const file = this.files[0];
+
+            if (!file) {
+                return;
+            }
+
+            const allowedExtensions = ['pdf', 'doc', 'docx'];
+
+            const extension = file.name
+                .split('.')
+                .pop()
+                .toLowerCase();
+
+            if (!allowedExtensions.includes(extension)) {
+
+                resumeError.textContent =
+                    'Please upload only PDF, DOC or DOCX files.';
+
+                this.value = '';
+
+                return;
+
+            }
+
+            if (file.size > 5 * 1024 * 1024) {
+
+                resumeError.textContent =
+                    'Resume size must be 5 MB or smaller.';
+
+                this.value = '';
+
+                return;
+
+            }
+
+            resumeSelected.textContent =
+                'Selected resume: ' + file.name;
+
+        });
+
+    }
+
+</script>
 
 
 </body>

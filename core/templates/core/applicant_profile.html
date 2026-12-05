@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -428,6 +429,61 @@
                             {{ application.get_status_display }}
 
                         </span>
+
+                    {% endif %}
+
+
+                    <hr class="my-4">
+
+
+                    <!-- =========================
+                         APPLICANT RESUME
+                    ========================= -->
+
+                    <h5 class="fw-bold mb-3">
+                        📄 Applicant Resume
+                    </h5>
+
+
+                    {% if application.resume %}
+
+                        <div class="alert alert-success">
+
+                            <strong>✓ Resume Uploaded</strong>
+
+                            <p class="small mb-0 mt-2">
+
+                                The applicant has submitted a resume
+                                with their job application.
+
+                            </p>
+
+                        </div>
+
+
+                        <a
+                            href="{% url 'download_applicant_resume' application.id %}"
+                            class="btn btn-primary w-100 mb-3"
+                        >
+
+                            ⬇ Download Resume
+
+                        </a>
+
+
+                    {% else %}
+
+                        <div class="alert alert-secondary">
+
+                            <strong>No Resume Available</strong>
+
+                            <p class="small mb-0 mt-2">
+
+                                This applicant has not uploaded a resume.
+
+                            </p>
+
+                        </div>
 
                     {% endif %}
 

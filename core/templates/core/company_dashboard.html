@@ -429,7 +429,6 @@
             </a>
 
         </div>
-
     </div>
 </nav>
 
@@ -473,7 +472,7 @@
 
         <div class="row g-3">
 
-            <div class="col-md-6">
+            <div class="col-md-6 col-lg-4">
                 <div class="communication-card">
                     <div class="communication-icon">✉️</div>
                     <h5>Send Message</h5>
@@ -486,7 +485,7 @@
                 </div>
             </div>
 
-            <div class="col-md-6">
+            <div class="col-md-6 col-lg-4">
                 <div class="communication-card">
                     <div class="communication-icon">💬</div>
                     <h5>Message History</h5>
@@ -495,6 +494,22 @@
                     </p>
                     <a href="{% url 'message_inbox' %}" class="communication-link">
                         View Message History →
+                    </a>
+                </div>
+            </div>
+
+            <!-- NEW EMAIL CENTER CARD -->
+
+            <div class="col-md-6 col-lg-4">
+                <div class="communication-card">
+                    <div class="communication-icon">📧</div>
+                    <h5>Email Center</h5>
+                    <p>
+                        Send professional email updates, interview invitations,
+                        selection notifications and other communications directly to applicants.
+                    </p>
+                    <a href="{% url 'company_email_center' %}" class="communication-link">
+                        Open Email Center →
                     </a>
                 </div>
             </div>

@@ -29,6 +29,21 @@ def validate_verification_document(file):
         )
 
 
+def validate_resume(file):
+    allowed_extensions = ['pdf', 'doc', 'docx']
+    extension = Path(file.name).suffix.lower().lstrip('.')
+
+    if extension not in allowed_extensions:
+        raise ValidationError(
+            'Only PDF, DOC and DOCX resume files are allowed.'
+        )
+
+    if file.size > 5 * 1024 * 1024:
+        raise ValidationError(
+            'Resume must be 5 MB or smaller.'
+        )
+
+
 # =========================================================
 # USER PROFILE
 # =========================================================
@@ -260,6 +275,15 @@ class Application(models.Model):
         Job,
         on_delete=models.CASCADE,
         related_name='applications'
+    )
+
+    # Student resume uploaded during job application.
+    resume = models.FileField(
+        upload_to='resumes/',
+        storage=private_document_storage,
+        validators=[validate_resume],
+        blank=True,
+        null=True
     )
 
     status = models.CharField(

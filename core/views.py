@@ -8,10 +8,12 @@ from django.contrib.auth.models import User
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
+from django.core.exceptions import ValidationError
 from django.http import (
     FileResponse,
     HttpResponseForbidden,
     JsonResponse,
+    Http404,
 )
 from django.utils import timezone
 from django.db import transaction
@@ -518,7 +520,6 @@ def student_job_detail(request, job_id):
     )
 
 
-
 # =========================================================
 # APPLY FOR JOB
 # =========================================================
@@ -533,6 +534,9 @@ def apply_job(request, job_id):
     job = get_object_or_404(Job, id=job_id)
 
     if request.method == 'POST':
+
+        # Get uploaded resume.
+        uploaded_resume = request.FILES.get('resume')
 
         # Prevent applying again if an assessment was
         # previously started for this student and job.
@@ -553,12 +557,45 @@ def apply_job(request, job_id):
                 job_id=job.id
             )
 
-        application, application_created = Application.objects.get_or_create(
+        # Resume is required for every new application.
+        if not uploaded_resume:
+            messages.error(
+                request,
+                'Please upload your resume before applying.'
+            )
+
+            return redirect(
+                'student_job_detail',
+                job_id=job.id
+            )
+
+        # Prevent duplicate applications.
+        application_exists = Application.objects.filter(
             student=student_profile,
             job=job
+        ).exists()
+
+        if application_exists:
+            messages.info(
+                request,
+                'You have already applied for this job.'
+            )
+
+            return redirect(
+                'student_job_detail',
+                job_id=job.id
+            )
+
+        # Create application with uploaded resume.
+        application = Application(
+            student=student_profile,
+            job=job,
+            resume=uploaded_resume
         )
 
-        if application_created:
+        try:
+            application.full_clean()
+            application.save()
 
             Notification.objects.create(
                 user=job.company.user,
@@ -572,14 +609,14 @@ def apply_job(request, job_id):
 
             messages.success(
                 request,
-                'Your application has been submitted successfully.'
+                'Your application and resume have been submitted successfully.'
             )
 
-        else:
-
-            messages.info(
+        except ValidationError as error:
+            messages.error(
                 request,
-                'You have already applied for this job.'
+                'Unable to submit your application: '
+                + ' '.join(error.messages)
             )
 
     return redirect('student_job_detail', job_id=job.id)
@@ -660,7 +697,6 @@ def withdraw_application(request, application_id):
         'core/delete_application.html',
         {'application': application}
     )
-
 
 
 # =========================================================
@@ -1065,7 +1101,6 @@ def manage_assessment_questions(request, job_id):
     )
 
 
-
 @company_access_required
 def add_assessment_question(request, job_id):
 
@@ -1205,6 +1240,7 @@ def add_assessment_question(request, job_id):
         'core/add_assessment_question.html',
         {'job': job}
     )
+
 
 @company_access_required
 def delete_assessment_question(request, question_id):
@@ -1526,6 +1562,64 @@ def applicant_profile(request, application_id):
 
 
 # =========================================================
+# DOWNLOAD APPLICANT RESUME
+# =========================================================
+
+@login_required
+def download_applicant_resume(request, application_id):
+
+    application = get_object_or_404(
+        Application.objects.select_related(
+            'student',
+            'job',
+            'job__company'
+        ),
+        id=application_id
+    )
+
+    # Only the company that owns the job can download the resume.
+    is_authorized_company = (
+        has_role(request.user, 'company')
+        and application.job.company.user_id == request.user.id
+        and CompanyAccessRequest.objects.filter(
+            company=application.job.company,
+            status='approved'
+        ).exists()
+    )
+
+    # Staff members can also access applicant resumes.
+    is_authorized_staff = request.user.is_staff
+
+    if not (is_authorized_company or is_authorized_staff):
+        return HttpResponseForbidden(
+            'You are not authorized to download this resume.'
+        )
+
+    if not application.resume:
+        messages.error(
+            request,
+            'No resume has been uploaded for this application.'
+        )
+
+        return redirect(
+            'applicant_profile',
+            application_id=application.id
+        )
+
+    try:
+        response = FileResponse(
+            application.resume.open('rb'),
+            as_attachment=True,
+            filename=application.resume.name.split('/')[-1]
+        )
+
+        return response
+
+    except (OSError, ValueError):
+        raise Http404('Resume file could not be found.')
+
+
+# =========================================================
 # APPLICANT RANKING
 # =========================================================
 
@@ -1812,7 +1906,6 @@ def admin_applications(request):
     )
 
 
-
 # =========================================================
 # ADMIN ONLY - DELETE APPLICATION
 # =========================================================
@@ -1861,7 +1954,6 @@ def admin_delete_application(request, application_id):
             'assessment_exists': assessment_exists,
         }
     )
-
 
 
 # =========================================================

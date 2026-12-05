@@ -1,7 +1,7 @@
 
 from django.urls import path
 from . import views
-
+from . import email_views
 
 urlpatterns = [
 
@@ -78,6 +78,14 @@ urlpatterns = [
         views.applicant_profile,
         name='applicant_profile'
     ),
+
+    # APPLICANT RESUME DOWNLOAD
+    path(
+        'company/applicant/<int:application_id>/resume/',
+        views.download_applicant_resume,
+        name='download_applicant_resume'
+    ),
+
     path(
         'company/rankings/',
         views.applicant_ranking,
@@ -210,9 +218,17 @@ urlpatterns = [
     ),
 
     path(
-    'workflow-admin/applications/<int:application_id>/withdraw/',
-    views.admin_withdraw_application,
-    name='admin_withdraw_application'
-),
+        'workflow-admin/applications/<int:application_id>/withdraw/',
+        views.admin_withdraw_application,
+        name='admin_withdraw_application'
+    ),
+
+    # =========================
+    # COMPANY EMAIL CENTER
+    # =========================
+    path(
+        'company/emails/',
+        email_views.company_email_center,
+        name='company_email_center'
+    ),
 ]
- 
