@@ -81,7 +81,7 @@ class StudentProfile(models.Model):
     )
 
     full_name = models.CharField(max_length=100, blank=True)
-    phone = models.CharField(max_length=15, blank=True)
+    phone = models.CharField(max_length=16, blank=True)
     college = models.CharField(max_length=150, blank=True)
     degree = models.CharField(max_length=100, blank=True)
 
@@ -123,7 +123,7 @@ class CompanyProfile(models.Model):
     description = models.TextField(blank=True)
     recruiter_name = models.CharField(max_length=100, blank=True)
     contact_email = models.EmailField(blank=True)
-    contact_phone = models.CharField(max_length=15, blank=True)
+    contact_phone = models.CharField(max_length=16, blank=True)
 
     def __str__(self):
         return self.company_name or self.user.username
@@ -603,6 +603,7 @@ class MessageRecipient(models.Model):
         indexes = [
             models.Index(fields=['recipient', 'is_read']),
         ]
+
 
     def __str__(self):
         return (

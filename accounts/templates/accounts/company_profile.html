@@ -13,6 +13,11 @@
         rel="stylesheet"
     >
 
+    <link
+        rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/css/intlTelInput.css"
+    >
+
     <style>
         body {
             background: #f5f7fb;
@@ -21,6 +26,10 @@
         .profile-card {
             border: none;
             border-radius: 18px;
+        }
+
+        .iti {
+            width: 100%;
         }
     </style>
 </head>
@@ -43,7 +52,6 @@
                 Logout
             </a>
         </div>
-
     </div>
 </nav>
 
@@ -61,7 +69,7 @@
                         Add or update your company information.
                     </p>
 
-                    <form method="POST">
+                    <form method="POST" id="companyProfileForm">
                         {% csrf_token %}
 
                         <h4 class="fw-bold mb-3">Company Information</h4>
@@ -196,12 +204,32 @@
                                 </label>
 
                                 <input
-                                    type="text"
+                                    type="tel"
+                                    id="contact_phone"
                                     name="contact_phone"
                                     class="form-control"
-                                    value="{{ profile.contact_phone }}"
+                                    value="{{ phone_value|default:profile.contact_phone }}"
                                     placeholder="Enter phone number"
+                                    autocomplete="tel"
                                 >
+
+                                <div class="form-text">
+                                    Select the country and enter a valid phone number.
+                                </div>
+
+                                <div
+                                    id="phoneError"
+                                    class="text-danger small mt-2"
+                                    style="display: none;"
+                                >
+                                    Please enter a valid phone number.
+                                </div>
+
+                                {% if phone_error %}
+                                    <div class="text-danger small mt-2">
+                                        {{ phone_error }}
+                                    </div>
+                                {% endif %}
                             </div>
 
                         </div>
@@ -230,6 +258,53 @@
     </div>
 
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/js/intlTelInput.min.js"></script>
+
+<script>
+    const phoneInput = document.querySelector("#contact_phone");
+    const companyForm = document.querySelector("#companyProfileForm");
+    const phoneError = document.querySelector("#phoneError");
+
+    const phonePlugin = window.intlTelInput(phoneInput, {
+        initialCountry: "in",
+        separateDialCode: false,
+        nationalMode: false,
+        loadUtils: () => import(
+            "https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/js/utils.js"
+        )
+    });
+
+    companyForm.addEventListener("submit", function(event) {
+
+        if (phoneInput.value.trim() === "") {
+            phoneError.style.display = "none";
+            return;
+        }
+
+        if (!phonePlugin.isValidNumber()) {
+            event.preventDefault();
+
+            phoneError.textContent =
+                "Please enter a valid phone number for the selected country.";
+
+            phoneError.style.display = "block";
+            phoneInput.classList.add("is-invalid");
+
+            return;
+        }
+
+        phoneError.style.display = "none";
+        phoneInput.classList.remove("is-invalid");
+
+        phoneInput.value = phonePlugin.getNumber();
+    });
+
+    phoneInput.addEventListener("input", function() {
+        phoneError.style.display = "none";
+        phoneInput.classList.remove("is-invalid");
+    });
+</script>
 
 </body>
 </html>

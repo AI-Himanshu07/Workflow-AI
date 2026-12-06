@@ -12,6 +12,21 @@
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
         rel="stylesheet"
     >
+
+    <link
+        rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/css/intlTelInput.css"
+    >
+
+    <style>
+        .iti {
+            width: 100%;
+        }
+
+        .phone-error {
+            display: none;
+        }
+    </style>
 </head>
 
 <body class="bg-light">
@@ -49,11 +64,9 @@
                         profile and help you find suitable opportunities.
                     </p>
 
-                    <form method="POST">
+                    <form method="POST" id="studentProfileForm">
 
                         {% csrf_token %}
-
-                        <!-- Personal Information -->
 
                         <h4 class="fw-bold mb-3">
                             Personal Information
@@ -72,8 +85,6 @@
                             >
 
                         </div>
-
-                        <!-- Registered Email -->
 
                         <div class="mb-3">
 
@@ -110,16 +121,30 @@
                             </label>
 
                             <input
-                                type="text"
+                                type="tel"
+                                id="phone"
                                 name="phone"
                                 class="form-control"
-                                value="{{ profile.phone }}"
+                                value="{{ phone_value|default:profile.phone }}"
                                 placeholder="Enter your phone number"
+                                autocomplete="tel"
                             >
 
-                        </div>
+                            <div class="form-text">
+                                Select your country and enter a valid phone number.
+                            </div>
 
-                        <!-- Education -->
+                            <div id="phoneError" class="text-danger small mt-2 phone-error">
+                                Please enter a valid phone number.
+                            </div>
+
+                            {% if phone_error %}
+                                <div class="text-danger small mt-2">
+                                    {{ phone_error }}
+                                </div>
+                            {% endif %}
+
+                        </div>
 
                         <h4 class="fw-bold mb-3">
                             Education
@@ -192,8 +217,6 @@
 
                         </div>
 
-                        <!-- Skills -->
-
                         <h4 class="fw-bold mb-3">
                             Skills & Experience
                         </h4>
@@ -257,6 +280,51 @@
     </div>
 
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/js/intlTelInput.min.js"></script>
+
+<script>
+    const phoneInput = document.querySelector("#phone");
+    const profileForm = document.querySelector("#studentProfileForm");
+    const phoneError = document.querySelector("#phoneError");
+
+    const phonePlugin = window.intlTelInput(phoneInput, {
+        initialCountry: "in",
+        separateDialCode: false,
+        nationalMode: false,
+        loadUtils: () => import(
+            "https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/js/utils.js"
+        )
+    });
+
+    profileForm.addEventListener("submit", function(event) {
+
+        if (phoneInput.value.trim() === "") {
+            phoneError.style.display = "none";
+            return;
+        }
+
+        if (!phonePlugin.isValidNumber()) {
+            event.preventDefault();
+            phoneError.style.display = "block";
+            phoneInput.classList.add("is-invalid");
+            phoneError.textContent =
+                "Please enter a valid phone number for the selected country.";
+            return;
+        }
+
+        phoneError.style.display = "none";
+        phoneInput.classList.remove("is-invalid");
+
+        phoneInput.value = phonePlugin.getNumber();
+    });
+
+    phoneInput.addEventListener("input", function() {
+        phoneError.style.display = "none";
+        phoneInput.classList.remove("is-invalid");
+    });
+
+</script>
 
 </body>
 </html>

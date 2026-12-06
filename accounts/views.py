@@ -12,6 +12,8 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
 
+from .validators import normalize_phone_number
+
 from .models import (
     UserProfile,
     StudentProfile,
@@ -112,10 +114,13 @@ def student_profile(request):
     )
 
     email_error = None
+    phone_error = None
 
     if request.method == 'POST':
 
         new_email = request.POST.get('email', '').strip().lower()
+
+        phone_value = request.POST.get('phone', '').strip()
 
         try:
             validate_email(new_email)
@@ -136,7 +141,16 @@ def student_profile(request):
                     'with another account.'
                 )
 
-        if email_error:
+        # Validate phone number before saving any profile changes.
+        try:
+            normalized_phone = normalize_phone_number(
+                phone_value
+            )
+
+        except ValueError as e:
+            phone_error = str(e)
+
+        if email_error or phone_error:
 
             return render(
                 request,
@@ -144,7 +158,9 @@ def student_profile(request):
                 {
                     'profile': profile,
                     'email_error': email_error,
+                    'phone_error': phone_error,
                     'email_value': new_email,
+                    'phone_value': phone_value,
                 }
             )
 
@@ -158,9 +174,7 @@ def student_profile(request):
             'full_name', ''
         ).strip()
 
-        profile.phone = request.POST.get(
-            'phone', ''
-        ).strip()
+        profile.phone = normalized_phone
 
         profile.college = request.POST.get(
             'college', ''
@@ -255,12 +269,17 @@ def company_profile(request):
     )
 
     email_error = None
+    phone_error = None
 
     if request.method == 'POST':
 
         new_email = request.POST.get(
             'email', ''
         ).strip().lower()
+
+        phone_value = request.POST.get(
+            'contact_phone', ''
+        ).strip()
 
         try:
             validate_email(new_email)
@@ -283,7 +302,16 @@ def company_profile(request):
                     'with another account.'
                 )
 
-        if email_error:
+        # Validate phone number before saving any profile changes.
+        try:
+            normalized_phone = normalize_phone_number(
+                phone_value
+            )
+
+        except ValueError as e:
+            phone_error = str(e)
+
+        if email_error or phone_error:
 
             return render(
                 request,
@@ -292,6 +320,8 @@ def company_profile(request):
                     'profile': profile,
                     'email_value': new_email,
                     'email_error': email_error,
+                    'phone_error': phone_error,
+                    'phone_value': phone_value,
                 }
             )
 
@@ -329,9 +359,7 @@ def company_profile(request):
             'contact_email', ''
         ).strip()
 
-        profile.contact_phone = request.POST.get(
-            'contact_phone', ''
-        ).strip()
+        profile.contact_phone = normalized_phone
 
         profile.save()
 

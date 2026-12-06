@@ -1,7 +1,7 @@
 
 from functools import wraps
-from datetime import timedelta
-
+from datetime import date, timedelta
+from accounts.validators import normalize_phone_number
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
@@ -294,7 +294,7 @@ def company_access_request(request):
             'contact_email', ''
         ).strip()
 
-        company.contact_phone = request.POST.get(
+        phone_value = request.POST.get(
             'contact_phone', ''
         ).strip()
 
@@ -316,10 +316,12 @@ def company_access_request(request):
             company.location,
             company.recruiter_name,
             company.contact_email,
-            company.contact_phone,
+            phone_value,
             registration_number,
             recruiter_designation
         ]):
+
+            company.contact_phone = phone_value
 
             messages.error(
                 request,
@@ -327,6 +329,30 @@ def company_access_request(request):
             )
 
         else:
+
+            # Validate and normalize the contact phone number.
+            try:
+                company.contact_phone = normalize_phone_number(
+                    phone_value
+                )
+
+            except ValueError as error:
+
+                company.contact_phone = phone_value
+
+                messages.error(
+                    request,
+                    str(error)
+                )
+
+                return render(
+                    request,
+                    'core/company_access_request.html',
+                    {
+                        'company': company,
+                        'access_request': access_request,
+                    }
+                )
 
             company.save()
 
@@ -1331,6 +1357,7 @@ def company_dashboard(request):
     )
 
 
+
 # =========================================================
 # CREATE JOB
 # =========================================================
@@ -1342,7 +1369,45 @@ def create_job(request):
         user=request.user
     )
 
+    today = timezone.localdate()
+
     if request.method == 'POST':
+
+        deadline_value = request.POST.get(
+            'application_deadline', ''
+        ).strip()
+
+        application_deadline = None
+
+        if deadline_value:
+            try:
+                application_deadline = date.fromisoformat(
+                    deadline_value
+                )
+
+            except ValueError:
+                messages.error(
+                    request,
+                    'Please enter a valid application deadline.'
+                )
+
+                return render(
+                    request,
+                    'core/create_job.html',
+                    {'today': today}
+                )
+
+            if application_deadline < today:
+                messages.error(
+                    request,
+                    'Application deadline cannot be in the past. Please select today or a future date.'
+                )
+
+                return render(
+                    request,
+                    'core/create_job.html',
+                    {'today': today}
+                )
 
         Job.objects.create(
             company=company_profile,
@@ -1354,16 +1419,21 @@ def create_job(request):
             required_degree=request.POST.get('required_degree', ''),
             minimum_cgpa=request.POST.get('minimum_cgpa') or None,
             required_skills=request.POST.get('required_skills', ''),
-            application_deadline=request.POST.get(
-                'application_deadline'
-            ) or None
+            application_deadline=application_deadline
         )
 
-        messages.success(request, 'Job created successfully.')
+        messages.success(
+            request,
+            'Job created successfully.'
+        )
 
         return redirect('company_dashboard')
 
-    return render(request, 'core/create_job.html')
+    return render(
+        request,
+        'core/create_job.html',
+        {'today': today}
+    )
 
 
 # =========================================================
@@ -1429,7 +1499,56 @@ def edit_job(request, job_id):
         company=company_profile
     )
 
+    today = timezone.localdate()
+
     if request.method == 'POST':
+
+        deadline_value = request.POST.get(
+            'application_deadline', ''
+        ).strip()
+
+        application_deadline = None
+
+        if deadline_value:
+            try:
+                application_deadline = date.fromisoformat(
+                    deadline_value
+                )
+
+            except ValueError:
+                messages.error(
+                    request,
+                    'Please enter a valid application deadline.'
+                )
+
+                return render(
+                    request,
+                    'core/edit_job.html',
+                    {
+                        'job': job,
+                        'today': today,
+                    }
+                )
+
+            # Allow an existing past deadline to remain unchanged.
+            # However, do not allow a new past deadline.
+            if (
+                application_deadline < today
+                and application_deadline != job.application_deadline
+            ):
+                messages.error(
+                    request,
+                    'Application deadline cannot be changed to a past date.'
+                )
+
+                return render(
+                    request,
+                    'core/edit_job.html',
+                    {
+                        'job': job,
+                        'today': today,
+                    }
+                )
 
         job.title = request.POST['title']
         job.description = request.POST['description']
@@ -1445,20 +1564,27 @@ def edit_job(request, job_id):
         job.required_skills = request.POST.get(
             'required_skills', ''
         )
-        job.application_deadline = request.POST.get(
-            'application_deadline'
-        ) or None
+        job.application_deadline = application_deadline
 
         job.save()
 
-        messages.success(request, 'Job updated successfully.')
+        messages.success(
+            request,
+            'Job updated successfully.'
+        )
 
-        return redirect('job_detail', job_id=job.id)
+        return redirect(
+            'job_detail',
+            job_id=job.id
+        )
 
     return render(
         request,
         'core/edit_job.html',
-        {'job': job}
+        {
+            'job': job,
+            'today': today,
+        }
     )
 
 
@@ -1622,7 +1748,6 @@ def download_applicant_resume(request, application_id):
 # =========================================================
 # APPLICANT RANKING
 # =========================================================
-
 @company_access_required
 def applicant_ranking(request, job_id=None):
 
@@ -1640,7 +1765,9 @@ def applicant_ranking(request, job_id=None):
 
         for job in jobs:
 
-            applications = Application.objects.filter(job=job)
+            applications = Application.objects.filter(
+                job=job
+            )
 
             total_applicants = applications.count()
 
@@ -1690,44 +1817,60 @@ def applicant_ranking(request, job_id=None):
             ).order_by('-completed_at').first()
         )
 
-        if application.assessment_attempt:
+        application.has_completed_assessment = (
+            application.assessment_attempt is not None
+        )
+
+        if application.has_completed_assessment:
 
             application.assessment_score = float(
                 application.assessment_attempt.percentage or 0
             )
 
-            application.has_completed_assessment = True
-
         else:
 
-            application.assessment_score = None
-            application.has_completed_assessment = False
+            application.assessment_score = 0
 
-    ranked_applications = [
-        application for application in applications
-        if application.has_completed_assessment
-    ]
+    # Rank all applicants:
+    # 1. Completed assessments first.
+    # 2. Higher assessment percentage.
+    # 3. Higher CGPA.
+    # 4. More recent application.
 
-    ranked_applications.sort(
+    applications.sort(
         key=lambda item: (
-            item.assessment_score or 0,
+            item.has_completed_assessment,
+            item.assessment_score,
             float(item.student.cgpa or 0),
             item.applied_at
         ),
         reverse=True
     )
 
+    completed_count = sum(
+        1 for application in applications
+        if application.has_completed_assessment
+    )
+
+    # Match the exact structure expected by applicant_ranking.html.
+
+    ranking_groups = [{
+        'job': job,
+        'applications': applications,
+        'applicant_count': len(applications),
+        'completed_count': completed_count,
+    }]
+
     return render(
         request,
         'core/applicant_ranking.html',
         {
             'job': job,
-            'ranked_applications': ranked_applications,
+            'ranking_groups': ranking_groups,
             'total_applicants': len(applications),
-            'completed_count': len(ranked_applications),
+            'completed_count': completed_count,
         }
     )
-
 
 # =========================================================
 # HIRING WORKFLOW
