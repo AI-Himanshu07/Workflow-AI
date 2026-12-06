@@ -45,6 +45,82 @@ def generate_email_otp():
     return str(secrets.randbelow(900000) + 100000)
 
 
+def check_email_configuration():
+    """
+    Check whether the deployed application has the required
+    Gmail SMTP configuration.
+    """
+
+    if not settings.EMAIL_HOST_USER:
+        return 'EMAIL_HOST_USER is missing from Render environment variables.'
+
+    if not settings.EMAIL_HOST_PASSWORD:
+        return 'EMAIL_HOST_PASSWORD is missing from Render environment variables.'
+
+    if settings.EMAIL_BACKEND != 'django.core.mail.backends.smtp.EmailBackend':
+        return (
+            'Django is not using the SMTP email backend. '
+            f'Current backend: {settings.EMAIL_BACKEND}'
+        )
+
+    return None
+
+
+def deliver_otp_email(new_email, otp, subject):
+    """
+    Send an OTP email and return a useful temporary diagnostic
+    message if SMTP delivery fails.
+    """
+
+    configuration_error = check_email_configuration()
+
+    if configuration_error:
+        print(
+            'EMAIL CONFIGURATION ERROR:',
+            configuration_error,
+            flush=True
+        )
+        return False, configuration_error
+
+    try:
+        sent = send_mail(
+            subject=subject,
+            message=(
+                f'Hello,\n\n'
+                f'You requested to change your registered email '
+                f'address on Workflow AI.\n\n'
+                f'Your verification OTP is: {otp}\n\n'
+                f'This OTP is valid for 5 minutes.\n'
+                f'Do not share this OTP with anyone.\n\n'
+                f'If you did not request this change, '
+                f'please ignore this email.\n\n'
+                f'Thank you,\n'
+                f'Workflow AI Team'
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[new_email],
+            fail_silently=False,
+        )
+
+        if sent != 1:
+            error = (
+                'Django did not confirm that the email was sent. '
+                f'send_mail returned: {sent}'
+            )
+
+            print('EMAIL DELIVERY ERROR:', error, flush=True)
+            return False, error
+
+        return True, None
+
+    except Exception as e:
+        print('EMAIL SMTP ERROR:', repr(e), flush=True)
+
+        return False, (
+            f'SMTP email sending failed: {str(e)}'
+        )
+
+
 def send_email_change_otp(request, new_email, role):
 
     current_time = int(timezone.now().timestamp())
@@ -65,35 +141,14 @@ def send_email_change_otp(request, new_email, role):
 
     otp = generate_email_otp()
 
-    try:
+    sent, error = deliver_otp_email(
+        new_email,
+        otp,
+        'Verify Your New Email - Workflow AI'
+    )
 
-        sent = send_mail(
-            subject='Verify Your New Email - Workflow AI',
-            message=(
-                f'Hello,\n\n'
-                f'You requested to change your registered email '
-                f'address on Workflow AI.\n\n'
-                f'Your verification OTP is: {otp}\n\n'
-                f'This OTP is valid for 5 minutes.\n'
-                f'Do not share this OTP with anyone.\n\n'
-                f'If you did not request this change, '
-                f'please ignore this email.\n\n'
-                f'Thank you,\n'
-                f'Workflow AI Team'
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[new_email],
-            fail_silently=False,
-        )
-
-        if sent != 1:
-            return False, 'Unable to send the verification email. Please try again.'
-
-    except Exception:
-        return False, (
-            'Unable to send the verification email right now. '
-            'Please check your email configuration and try again.'
-        )
+    if not sent:
+        return False, error
 
     request.session[EMAIL_CHANGE_SESSION_KEY] = {
         'user_id': request.user.id,
@@ -137,6 +192,32 @@ def profile_dashboard_url(role):
         return reverse(destination)
 
     return destination
+
+
+def get_profile_redirect(user):
+    """
+    Find the correct profile page for the currently logged-in user.
+    """
+
+    if user.is_superuser:
+        return redirect('admin_profile')
+
+    if user.is_staff:
+        return redirect('staff_profile')
+
+    try:
+        role = user.userprofile.role
+
+        if role == 'student':
+            return redirect('student_profile')
+
+        if role == 'company':
+            return redirect('company_profile')
+
+    except UserProfile.DoesNotExist:
+        pass
+
+    return redirect('/')
 
 
 # =========================================================
@@ -588,7 +669,7 @@ def verify_email_change(request):
         not pending
         or pending.get('user_id') != request.user.id
     ):
-        return redirect('student_profile')
+        return get_profile_redirect(request.user)
 
     role = pending.get('role')
 
@@ -628,27 +709,20 @@ def verify_email_change(request):
 
                 otp = generate_email_otp()
 
-                try:
+                sent, resend_error = deliver_otp_email(
+                    pending['email'],
+                    otp,
+                    'Your New Workflow AI Verification OTP'
+                )
 
-                    sent = send_mail(
-                        subject='Your New Workflow AI Verification OTP',
-                        message=(
-                            f'Your new verification OTP is: {otp}\n\n'
-                            f'This OTP is valid for 5 minutes.\n'
-                            f'Do not share it with anyone.'
-                        ),
-                        from_email=settings.DEFAULT_FROM_EMAIL,
-                        recipient_list=[pending['email']],
-                        fail_silently=False,
-                    )
-
-                    if sent != 1:
-                        raise Exception('Email was not sent.')
+                if sent:
 
                     pending['otp_hash'] = make_password(otp)
+
                     pending['expires_at'] = (
                         current_time + OTP_EXPIRY_SECONDS
                     )
+
                     pending['sent_at'] = current_time
                     pending['attempts'] = 0
 
@@ -656,16 +730,14 @@ def verify_email_change(request):
                         EMAIL_CHANGE_SESSION_KEY
                     ] = pending
 
+                    request.session.modified = True
+
                     success_message = (
                         'A new verification OTP has been sent.'
                     )
 
-                except Exception:
-
-                    error = (
-                        'Unable to send a new OTP right now. '
-                        'Please try again later.'
-                    )
+                else:
+                    error = resend_error
 
         # ---------------- VERIFY OTP ----------------
 
@@ -717,6 +789,8 @@ def verify_email_change(request):
                     request.session[
                         EMAIL_CHANGE_SESSION_KEY
                     ] = pending
+
+                    request.session.modified = True
 
                     remaining = (
                         OTP_MAX_ATTEMPTS - pending['attempts']
