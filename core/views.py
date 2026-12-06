@@ -2061,6 +2061,7 @@ def admin_company_request_detail(request, request_id):
 # REVIEW COMPANY REQUEST
 # =========================================================
 
+
 @staff_required
 @require_POST
 def review_company_access_request(request, request_id):
@@ -2098,6 +2099,7 @@ def review_company_access_request(request, request_id):
             'You are not authorized to perform this action.'
         )
 
+    # Save the review decision first.
     access_request.status = new_status
     access_request.admin_notes = admin_notes
     access_request.reviewed_by = request.user
@@ -2106,6 +2108,7 @@ def review_company_access_request(request, request_id):
 
     status_label = access_request.get_status_display()
 
+    # Prepare email as a single string.
     email_message = (
         f"Hello {access_request.company.recruiter_name or 'Recruiter'},\n\n"
         f"Your company access request has been updated.\n\n"
@@ -2115,21 +2118,35 @@ def review_company_access_request(request, request_id):
         f"Regards,\nWorkflow AI Team"
     )
 
-    notify_company(
-        access_request,
-        f'Workflow AI - Company Request {status_label}',
-        email_message
-    )
+    # Email failure should not undo the review decision.
+    try:
+        notify_company(
+            access_request,
+            f'Workflow AI - Company Request {status_label}',
+            email_message
+        )
+        email_sent = True
 
-    messages.success(
-        request,
-        f'Company request updated to {status_label}.'
-    )
+    except Exception as error:
+        print(f"Company review email failed: {error}")
+        email_sent = False
+
+    if email_sent:
+        messages.success(
+            request,
+            f'Company request updated to {status_label}. Email notification sent.'
+        )
+    else:
+        messages.warning(
+            request,
+            f'Company request updated to {status_label}, but the email could not be sent.'
+        )
 
     return redirect(
         'admin_company_request_detail',
         request_id=access_request.id
     )
+
 
 
 # =========================================================
