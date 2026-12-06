@@ -2049,55 +2049,39 @@ def admin_applications(request):
     )
 
 
-# =========================================================
 # ADMIN ONLY - DELETE APPLICATION
-# =========================================================
 
 @admin_required
 def admin_delete_application(request, application_id):
+
+    if request.method == 'POST':
+
+        application = get_object_or_404(
+            Application,
+            id=application_id
+        )
+
+        application.delete()
+
+        messages.success(
+            request,
+            'Application deleted successfully. Assessment history has been preserved.'
+        )
+
+        return redirect('admin_applications')
 
     application = get_object_or_404(
         Application,
         id=application_id
     )
 
-    # Check whether this application has an assessment attempt.
-    assessment_exists = AssessmentAttempt.objects.filter(
-        application=application
-    ).exists()
-
-    if request.method == 'POST':
-
-        # Never delete an application with assessment history.
-        if assessment_exists:
-
-            messages.error(
-                request,
-                'This application cannot be deleted because an '
-                'assessment attempt is linked to it. Assessment '
-                'history must be preserved.'
-            )
-
-            return redirect('admin_applications')
-
-        application.delete()
-
-        messages.success(
-            request,
-            'Application deleted successfully.'
-        )
-
-        return redirect('admin_applications')
-
     return render(
         request,
         'core/admin_delete_application.html',
         {
             'application': application,
-            'assessment_exists': assessment_exists,
         }
     )
-
 
 # =========================================================
 # ADMIN ONLY - WITHDRAW APPLICATION

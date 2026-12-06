@@ -352,12 +352,13 @@ class AssessmentAttempt(models.Model):
         related_name='assessment_attempts'
     )
 
-    # PROTECT prevents deleting an application
-    # when an assessment attempt is linked to it.
+    # Preserve assessment history even if the application is deleted.
     application = models.ForeignKey(
         Application,
-        on_delete=models.PROTECT,
-        related_name='assessment_attempts'
+        on_delete=models.SET_NULL,
+        related_name='assessment_attempts',
+        null=True,
+        blank=True
     )
 
     score = models.PositiveIntegerField(default=0)
@@ -603,7 +604,6 @@ class MessageRecipient(models.Model):
         indexes = [
             models.Index(fields=['recipient', 'is_read']),
         ]
-
 
     def __str__(self):
         return (
