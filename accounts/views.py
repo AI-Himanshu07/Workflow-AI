@@ -3,6 +3,8 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.hashers import make_password, check_password
+from django.contrib import messages
 from django.views.decorators.http import require_POST
 from django.db import transaction
 from django.db.models import Q
@@ -11,6 +13,9 @@ from django.core.mail import send_mail
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
+from django.urls import reverse
+
+import secrets
 
 from .validators import normalize_phone_number
 
@@ -23,6 +28,115 @@ from .models import (
     MessageRecipient,
     Application,
 )
+
+
+# =========================================================
+# EMAIL VERIFICATION SETTINGS
+# =========================================================
+
+EMAIL_CHANGE_SESSION_KEY = 'pending_email_change'
+
+OTP_EXPIRY_SECONDS = 300
+OTP_RESEND_SECONDS = 60
+OTP_MAX_ATTEMPTS = 5
+
+
+def generate_email_otp():
+    return str(secrets.randbelow(900000) + 100000)
+
+
+def send_email_change_otp(request, new_email, role):
+
+    current_time = int(timezone.now().timestamp())
+
+    existing = request.session.get(
+        EMAIL_CHANGE_SESSION_KEY
+    )
+
+    # Prevent repeated OTP emails within 60 seconds.
+    if (
+        existing
+        and existing.get('email') == new_email
+        and current_time - existing.get('sent_at', 0) < OTP_RESEND_SECONDS
+    ):
+        return False, (
+            'Please wait 60 seconds before requesting another OTP.'
+        )
+
+    otp = generate_email_otp()
+
+    try:
+
+        sent = send_mail(
+            subject='Verify Your New Email - Workflow AI',
+            message=(
+                f'Hello,\n\n'
+                f'You requested to change your registered email '
+                f'address on Workflow AI.\n\n'
+                f'Your verification OTP is: {otp}\n\n'
+                f'This OTP is valid for 5 minutes.\n'
+                f'Do not share this OTP with anyone.\n\n'
+                f'If you did not request this change, '
+                f'please ignore this email.\n\n'
+                f'Thank you,\n'
+                f'Workflow AI Team'
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[new_email],
+            fail_silently=False,
+        )
+
+        if sent != 1:
+            return False, 'Unable to send the verification email. Please try again.'
+
+    except Exception:
+        return False, (
+            'Unable to send the verification email right now. '
+            'Please check your email configuration and try again.'
+        )
+
+    request.session[EMAIL_CHANGE_SESSION_KEY] = {
+        'user_id': request.user.id,
+        'email': new_email,
+        'role': role,
+        'otp_hash': make_password(otp),
+        'expires_at': current_time + OTP_EXPIRY_SECONDS,
+        'sent_at': current_time,
+        'attempts': 0,
+    }
+
+    request.session.modified = True
+
+    return True, None
+
+
+def profile_edit_url(role):
+
+    urls = {
+        'student': 'student_profile',
+        'company': 'company_profile',
+        'admin': 'admin_profile',
+        'staff': 'staff_profile',
+    }
+
+    return reverse(urls[role])
+
+
+def profile_dashboard_url(role):
+
+    urls = {
+        'student': '/student/dashboard/',
+        'company': '/company/dashboard/',
+        'admin': 'admin_dashboard',
+        'staff': 'staff_dashboard',
+    }
+
+    destination = urls[role]
+
+    if role in ['admin', 'staff']:
+        return reverse(destination)
+
+    return destination
 
 
 # =========================================================
@@ -118,9 +232,13 @@ def student_profile(request):
 
     if request.method == 'POST':
 
-        new_email = request.POST.get('email', '').strip().lower()
+        new_email = request.POST.get(
+            'email', ''
+        ).strip().lower()
 
-        phone_value = request.POST.get('phone', '').strip()
+        phone_value = request.POST.get(
+            'phone', ''
+        ).strip()
 
         try:
             validate_email(new_email)
@@ -141,7 +259,6 @@ def student_profile(request):
                     'with another account.'
                 )
 
-        # Validate phone number before saving any profile changes.
         try:
             normalized_phone = normalize_phone_number(
                 phone_value
@@ -164,12 +281,7 @@ def student_profile(request):
                 }
             )
 
-        request.user.email = new_email
-
-        request.user.save(
-            update_fields=['email']
-        )
-
+        # Save existing profile fields.
         profile.full_name = request.POST.get(
             'full_name', ''
         ).strip()
@@ -199,6 +311,30 @@ def student_profile(request):
         )
 
         profile.save()
+
+        # Verify only when the email has actually changed.
+        if new_email != request.user.email.lower():
+
+            success, error = send_email_change_otp(
+                request,
+                new_email,
+                'student'
+            )
+
+            if not success:
+
+                return render(
+                    request,
+                    'accounts/student_profile.html',
+                    {
+                        'profile': profile,
+                        'email_error': error,
+                        'email_value': new_email,
+                        'phone_value': phone_value,
+                    }
+                )
+
+            return redirect('verify_email_change')
 
         return redirect('/student/dashboard/')
 
@@ -302,7 +438,6 @@ def company_profile(request):
                     'with another account.'
                 )
 
-        # Validate phone number before saving any profile changes.
         try:
             normalized_phone = normalize_phone_number(
                 phone_value
@@ -325,12 +460,7 @@ def company_profile(request):
                 }
             )
 
-        request.user.email = new_email
-
-        request.user.save(
-            update_fields=['email']
-        )
-
+        # Save existing company fields.
         profile.company_name = request.POST.get(
             'company_name', ''
         ).strip()
@@ -362,6 +492,29 @@ def company_profile(request):
         profile.contact_phone = normalized_phone
 
         profile.save()
+
+        if new_email != request.user.email.lower():
+
+            success, error = send_email_change_otp(
+                request,
+                new_email,
+                'company'
+            )
+
+            if not success:
+
+                return render(
+                    request,
+                    'accounts/company_profile.html',
+                    {
+                        'profile': profile,
+                        'email_value': new_email,
+                        'email_error': error,
+                        'phone_value': phone_value,
+                    }
+                )
+
+            return redirect('verify_email_change')
 
         return redirect('/company/dashboard/')
 
@@ -417,6 +570,231 @@ def company_profile_delete(request):
         request,
         'accounts/company_profile_delete.html',
         {'profile': profile}
+    )
+
+
+# =========================================================
+# VERIFY NEW EMAIL ADDRESS
+# =========================================================
+
+@login_required
+def verify_email_change(request):
+
+    pending = request.session.get(
+        EMAIL_CHANGE_SESSION_KEY
+    )
+
+    if (
+        not pending
+        or pending.get('user_id') != request.user.id
+    ):
+        return redirect('student_profile')
+
+    role = pending.get('role')
+
+    if role not in ['student', 'company', 'admin', 'staff']:
+        request.session.pop(EMAIL_CHANGE_SESSION_KEY, None)
+        return redirect('/')
+
+    current_time = int(timezone.now().timestamp())
+
+    error = None
+    success_message = None
+
+    if request.method == 'POST':
+
+        action = request.POST.get(
+            'action', 'verify'
+        )
+
+        # ---------------- RESEND OTP ----------------
+
+        if action == 'resend':
+
+            sent_at = pending.get('sent_at', 0)
+
+            if current_time - sent_at < OTP_RESEND_SECONDS:
+
+                remaining = OTP_RESEND_SECONDS - (
+                    current_time - sent_at
+                )
+
+                error = (
+                    f'Please wait {remaining} seconds '
+                    f'before requesting another OTP.'
+                )
+
+            else:
+
+                otp = generate_email_otp()
+
+                try:
+
+                    sent = send_mail(
+                        subject='Your New Workflow AI Verification OTP',
+                        message=(
+                            f'Your new verification OTP is: {otp}\n\n'
+                            f'This OTP is valid for 5 minutes.\n'
+                            f'Do not share it with anyone.'
+                        ),
+                        from_email=settings.DEFAULT_FROM_EMAIL,
+                        recipient_list=[pending['email']],
+                        fail_silently=False,
+                    )
+
+                    if sent != 1:
+                        raise Exception('Email was not sent.')
+
+                    pending['otp_hash'] = make_password(otp)
+                    pending['expires_at'] = (
+                        current_time + OTP_EXPIRY_SECONDS
+                    )
+                    pending['sent_at'] = current_time
+                    pending['attempts'] = 0
+
+                    request.session[
+                        EMAIL_CHANGE_SESSION_KEY
+                    ] = pending
+
+                    success_message = (
+                        'A new verification OTP has been sent.'
+                    )
+
+                except Exception:
+
+                    error = (
+                        'Unable to send a new OTP right now. '
+                        'Please try again later.'
+                    )
+
+        # ---------------- VERIFY OTP ----------------
+
+        else:
+
+            if current_time > pending.get('expires_at', 0):
+
+                request.session.pop(
+                    EMAIL_CHANGE_SESSION_KEY,
+                    None
+                )
+
+                error = (
+                    'Your OTP has expired. '
+                    'Please return to your profile and request a new one.'
+                )
+
+            elif pending.get('attempts', 0) >= OTP_MAX_ATTEMPTS:
+
+                request.session.pop(
+                    EMAIL_CHANGE_SESSION_KEY,
+                    None
+                )
+
+                error = (
+                    'Maximum OTP attempts reached. '
+                    'Please request a new OTP from your profile.'
+                )
+
+            else:
+
+                entered_otp = request.POST.get(
+                    'otp', ''
+                ).strip()
+
+                if not entered_otp.isdigit() or len(entered_otp) != 6:
+
+                    error = 'Please enter a valid six-digit OTP.'
+
+                elif not check_password(
+                    entered_otp,
+                    pending.get('otp_hash', '')
+                ):
+
+                    pending['attempts'] = (
+                        pending.get('attempts', 0) + 1
+                    )
+
+                    request.session[
+                        EMAIL_CHANGE_SESSION_KEY
+                    ] = pending
+
+                    remaining = (
+                        OTP_MAX_ATTEMPTS - pending['attempts']
+                    )
+
+                    error = (
+                        f'Incorrect OTP. {remaining} attempts remaining.'
+                    )
+
+                else:
+
+                    new_email = pending['email']
+
+                    # Check again before updating the account.
+                    if User.objects.filter(
+                        email__iexact=new_email
+                    ).exclude(
+                        id=request.user.id
+                    ).exists():
+
+                        request.session.pop(
+                            EMAIL_CHANGE_SESSION_KEY,
+                            None
+                        )
+
+                        error = (
+                            'This email address is already registered '
+                            'with another account. Please use another email.'
+                        )
+
+                    else:
+
+                        request.user.email = new_email
+
+                        request.user.save(
+                            update_fields=['email']
+                        )
+
+                        request.session.pop(
+                            EMAIL_CHANGE_SESSION_KEY,
+                            None
+                        )
+
+                        messages.success(
+                            request,
+                            'Your registered email address has been '
+                            'successfully updated and verified.'
+                        )
+
+                        return redirect(
+                            profile_dashboard_url(role)
+                        )
+
+    pending = request.session.get(
+        EMAIL_CHANGE_SESSION_KEY
+    )
+
+    if not pending:
+        return render(
+            request,
+            'accounts/verify_email_change.html',
+            {
+                'error': error,
+                'email': '',
+            }
+        )
+
+    return render(
+        request,
+        'accounts/verify_email_change.html',
+        {
+            'email': pending['email'],
+            'error': error,
+            'success_message': success_message,
+            'remaining_attempts': (
+                OTP_MAX_ATTEMPTS - pending.get('attempts', 0)
+            ),
+        }
     )
 
 
@@ -741,7 +1119,6 @@ def send_message(request):
 
                     email_addresses.append(recipient.email)
 
-        # Keep existing interview email behaviour
         if message_type == 'interview' and email_addresses:
 
             send_mail(
@@ -887,25 +1264,37 @@ def update_account_profile(request, role):
 
         if not email_error:
 
-            request.user.email = new_email
-
+            # Save name changes without changing registered email.
             request.user.first_name = first_name
-
             request.user.last_name = last_name
 
             request.user.save(
                 update_fields=[
-                    'email',
                     'first_name',
                     'last_name'
                 ]
             )
 
-            if role == 'admin':
+            if new_email != request.user.email.lower():
 
-                return redirect('admin_profile')
+                success, error = send_email_change_otp(
+                    request,
+                    new_email,
+                    role
+                )
 
-            return redirect('staff_profile')
+                if not success:
+                    email_error = error
+
+                else:
+                    return redirect('verify_email_change')
+
+            else:
+
+                if role == 'admin':
+                    return redirect('admin_profile')
+
+                return redirect('staff_profile')
 
     return render(
         request,
