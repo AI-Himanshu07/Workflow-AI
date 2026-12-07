@@ -1403,7 +1403,7 @@ def update_account_profile(request, role):
 
         return render(
             request,
-            'accounts/admin_profile.html',
+            'accounts/staff_admin_profile.html',
             {
                 'email_error': email_error,
             }
@@ -1411,7 +1411,7 @@ def update_account_profile(request, role):
 
     return render(
         request,
-        'accounts/staff_profile.html',
+        'accounts/staff_admin_profile.html',
         {
             'email_error': email_error,
         }
