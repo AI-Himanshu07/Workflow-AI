@@ -90,6 +90,7 @@ INSTALLED_APPS = [
 
     "core",
     "accounts",
+    "anymail",
 ]
 
 
@@ -243,7 +244,27 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     EMAIL_HOST_USER or "Workflow AI <noreply@workflowai.com>"
 )
 
+# =====================================================
+# EMAIL CONFIGURATION - RESEND API
+# =====================================================
 
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
+
+ANYMAIL = {
+    "RESEND_API_KEY": RESEND_API_KEY,
+}
+
+if RESEND_API_KEY:
+    EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL",
+    "Workflow AI <onboarding@resend.dev>"
+)
+
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 # =====================================================
 # DEFAULT PRIMARY KEY
 # =====================================================
