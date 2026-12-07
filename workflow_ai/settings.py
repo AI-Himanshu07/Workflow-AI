@@ -186,6 +186,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # Password reset links expire after 1 hour
 PASSWORD_RESET_TIMEOUT = 3600
+
+
 # =====================================================
 # INTERNATIONALIZATION
 # =====================================================
@@ -222,29 +224,6 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 
 # =====================================================
-# EMAIL CONFIGURATION - GMAIL SMTP
-# =====================================================
-
-EMAIL_HOST = "smtp.gmail.com"
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_TIMEOUT = 20
-
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-
-if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-else:
-    # Local development fallback when Gmail credentials are not configured
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-
-DEFAULT_FROM_EMAIL = os.environ.get(
-    "DEFAULT_FROM_EMAIL",
-    EMAIL_HOST_USER or "Workflow AI <noreply@workflowai.com>"
-)
-
-# =====================================================
 # EMAIL CONFIGURATION - RESEND API
 # =====================================================
 
@@ -265,6 +244,8 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 )
 
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
+
+
 # =====================================================
 # DEFAULT PRIMARY KEY
 # =====================================================

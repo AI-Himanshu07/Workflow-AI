@@ -47,19 +47,15 @@ def generate_email_otp():
 
 def check_email_configuration():
     """
-    Check whether the deployed application has the required
-    Gmail SMTP configuration.
+    Check whether the Resend API email backend is configured.
     """
 
-    if not settings.EMAIL_HOST_USER:
-        return 'EMAIL_HOST_USER is missing from Render environment variables.'
+    if not getattr(settings, 'RESEND_API_KEY', ''):
+        return 'Resend API key is missing from Render environment variables.'
 
-    if not settings.EMAIL_HOST_PASSWORD:
-        return 'EMAIL_HOST_PASSWORD is missing from Render environment variables.'
-
-    if settings.EMAIL_BACKEND != 'django.core.mail.backends.smtp.EmailBackend':
+    if 'anymail.backends.resend.EmailBackend' not in settings.EMAIL_BACKEND:
         return (
-            'Django is not using the SMTP email backend. '
+            'Django is not using the Resend email backend. '
             f'Current backend: {settings.EMAIL_BACKEND}'
         )
 
@@ -68,8 +64,7 @@ def check_email_configuration():
 
 def deliver_otp_email(new_email, otp, subject):
     """
-    Send an OTP email and return a useful temporary diagnostic
-    message if SMTP delivery fails.
+    Send an OTP email through the configured Resend API backend.
     """
 
     configuration_error = check_email_configuration()
@@ -103,22 +98,13 @@ def deliver_otp_email(new_email, otp, subject):
         )
 
         if sent != 1:
-            error = (
-                'Django did not confirm that the email was sent. '
-                f'send_mail returned: {sent}'
-            )
-
-            print('EMAIL DELIVERY ERROR:', error, flush=True)
-            return False, error
+            return False, 'The email provider did not confirm delivery.'
 
         return True, None
 
     except Exception as e:
-        print('EMAIL SMTP ERROR:', repr(e), flush=True)
-
-        return False, (
-            f'SMTP email sending failed: {str(e)}'
-        )
+        print('RESEND EMAIL ERROR:', repr(e), flush=True)
+        return False, 'Unable to send the email right now. Please try again.'
 
 
 def send_email_change_otp(request, new_email, role):
