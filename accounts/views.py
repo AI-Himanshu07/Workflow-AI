@@ -150,6 +150,22 @@ def send_email_change_otp(request, new_email, role):
 
     return True, None
 
+def has_active_email_change(request, new_email, role):
+    pending = request.session.get(
+        EMAIL_CHANGE_SESSION_KEY
+    )
+
+    if not pending:
+        return False
+
+    return (
+        pending.get('user_id') == request.user.id
+        and pending.get('email') == new_email
+        and pending.get('role') == role
+        and pending.get('expires_at', 0)
+        > int(timezone.now().timestamp())
+    )
+
 
 def profile_edit_url(role):
 
@@ -382,6 +398,15 @@ def student_profile(request):
         # Verify only when the email has actually changed.
         if new_email != request.user.email.lower():
 
+            # If an active OTP already exists,
+            # directly open the verification page.
+            if has_active_email_change(
+                request,
+                new_email,
+                'student'
+            ):
+                return redirect('verify_email_change')
+
             success, error = send_email_change_otp(
                 request,
                 new_email,
@@ -389,7 +414,6 @@ def student_profile(request):
             )
 
             if not success:
-
                 return render(
                     request,
                     'accounts/student_profile.html',
@@ -458,7 +482,6 @@ def student_profile_delete(request):
         'accounts/student_profile_delete.html',
         {'profile': profile}
     )
-
 
 # =========================================================
 # COMPANY PROFILE - EDIT
@@ -560,7 +583,17 @@ def company_profile(request):
 
         profile.save()
 
+        # Verify only when the registered email has changed.
         if new_email != request.user.email.lower():
+
+            # If an active OTP already exists,
+            # directly open the verification page.
+            if has_active_email_change(
+                request,
+                new_email,
+                'company'
+            ):
+                return redirect('verify_email_change')
 
             success, error = send_email_change_otp(
                 request,
@@ -569,7 +602,6 @@ def company_profile(request):
             )
 
             if not success:
-
                 return render(
                     request,
                     'accounts/company_profile.html',
@@ -1335,7 +1367,17 @@ def update_account_profile(request, role):
                 ]
             )
 
+            # Check whether the registered email has changed.
             if new_email != request.user.email.lower():
+
+                # If an active OTP already exists,
+                # directly open the verification page.
+                if has_active_email_change(
+                    request,
+                    new_email,
+                    role
+                ):
+                    return redirect('verify_email_change')
 
                 success, error = send_email_change_otp(
                     request,
@@ -1356,23 +1398,24 @@ def update_account_profile(request, role):
 
                 return redirect('staff_profile')
 
+    # Display the profile page if validation or OTP sending fails.
+    if role == 'admin':
+
+        return render(
+            request,
+            'accounts/admin_profile.html',
+            {
+                'email_error': email_error,
+            }
+        )
+
     return render(
         request,
-        'accounts/staff_admin_profile.html',
+        'accounts/staff_profile.html',
         {
-            'profile_role': role,
             'email_error': email_error,
-            'email_value': (
-                request.POST.get(
-                    'email',
-                    request.user.email
-                )
-                if request.method == 'POST'
-                else request.user.email
-            ),
         }
     )
-
 
 # =========================================================
 # ADMIN PROFILE
@@ -1399,7 +1442,7 @@ def staff_profile(request):
         'staff'
     )
 
-
+ 
 # =========================================================
 # LOGOUT
 # =========================================================
